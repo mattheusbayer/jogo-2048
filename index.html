@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>2048 — Matheus Bayer</title>
+  <meta name="description" content="Jogo 2048 feito em HTML, CSS e JavaScript puro por Matheus Bayer. Junte os números iguais e chegue ao 2048!">
+  <!-- Favicon desenhado em SVG, embutido no próprio arquivo -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%232563eb'/%3E%3Ctext x='50' y='62' font-family='Arial,sans-serif' font-size='34' font-weight='bold' fill='white' text-anchor='middle'%3E2048%3C/text%3E%3C/svg%3E">
+  <style>
+    /* ===== Estilo geral da página ===== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --fundo: #0f172a;
+      --fundo2: #1e293b;
+      --texto: #f1f5f9;
+      --texto-suave: #94a3b8;
+      --grade: #334155;
+      --celula-vazia: #1e293b;
+      --destaque: #2563eb;
+      --destaque-hover: #1d4ed8;
+    }
+
+    html, body { overscroll-behavior: none; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+      background: linear-gradient(160deg, var(--fundo), var(--fundo2));
+      color: var(--texto);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 20px 14px 36px;
+    }
+
+    .container { width: 100%; max-width: 460px; }
+
+    /* ===== Cabeçalho: título e placares ===== */
+    header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    h1 { font-size: clamp(2.6rem, 12vw, 4rem); line-height: 1; letter-spacing: -1px; }
+    h1 span { color: #f59e0b; }
+
+    .placares { display: flex; gap: 8px; }
+
+    .placar {
+      background: var(--grade);
+      border-radius: 10px;
+      padding: 8px 14px;
+      text-align: center;
+      min-width: 78px;
+    }
+    .placar small {
+      display: block;
+      font-size: .65rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: var(--texto-suave);
+      text-transform: uppercase;
+    }
+    .placar strong { font-size: 1.35rem; line-height: 1.2; }
+
+    .subtitulo { color: var(--texto-suave); margin-bottom: 16px; font-size: .95rem; }
+    .subtitulo b { color: var(--texto); }
+
+    /* ===== Botões de ação ===== */
+    .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+
+    button {
+      font: inherit;
+      font-weight: 700;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 18px;
+      cursor: pointer;
+      background: var(--destaque);
+      color: #fff;
+      transition: background .15s ease, transform .1s ease, opacity .15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:hover { background: var(--destaque-hover); }
+    button:active { transform: scale(.97); }
+    button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+    button.secundario { background: var(--grade); color: var(--texto); }
+    button.secundario:hover { background: #475569; }
+
+    /* ===== Grade do jogo ===== */
+    .tabuleiro-wrap { position: relative; }
+
+    .tabuleiro {
+      background: var(--grade);
+      border-radius: 14px;
+      padding: 10px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      aspect-ratio: 1 / 1;
+      touch-action: none; /* o swipe joga, não rola a página */
+      user-select: none;
+      -webkit-user-select: none;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
+    }
+
+    .celula {
+      background: var(--celula-vazia);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: clamp(1.4rem, 8vw, 2.1rem);
+      color: #0f172a;
+    }
+    /* Números com mais dígitos usam fonte menor para caber */
+    .celula.digitos-3 { font-size: clamp(1.15rem, 6.5vw, 1.7rem); }
+    .celula.digitos-4 { font-size: clamp(.95rem, 5.5vw, 1.4rem); }
+    .celula.digitos-5 { font-size: clamp(.8rem, 4.5vw, 1.1rem); }
+
+    /* Cores próprias para cada valor de bloco */
+    .v2    { background: #e0f2fe; }
+    .v4    { background: #bae6fd; }
+    .v8    { background: #7dd3fc; }
+    .v16   { background: #38bdf8; color: #082f49; }
+    .v32   { background: #34d399; color: #022c22; }
+    .v64   { background: #10b981; color: #ecfdf5; }
+    .v128  { background: #facc15; color: #422006; }
+    .v256  { background: #f59e0b; color: #451a03; }
+    .v512  { background: #f97316; color: #fff7ed; }
+    .v1024 { background: #ef4444; color: #fef2f2; }
+    .v2048 { background: linear-gradient(135deg, #f59e0b, #ef4444, #8b5cf6); color: #fff;
+             box-shadow: 0 0 22px rgba(245, 158, 11, .8); }
+    .v-maior { background: #8b5cf6; color: #fff; }
+
+    /* Animações: bloco novo surge, bloco fundido dá um "pulso" */
+    @keyframes surgir {
+      from { transform: scale(0); opacity: 0; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+    @keyframes fundir {
+      0%   { transform: scale(1); }
+      45%  { transform: scale(1.18); }
+      100% { transform: scale(1); }
+    }
+    .novo   { animation: surgir .18s ease-out; }
+    .fundido { animation: fundir .2s ease-out; }
+
+    /* ===== Mensagem final (vitória / fim de jogo) ===== */
+    .mensagem {
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, .82);
+      backdrop-filter: blur(2px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      text-align: center;
+      padding: 24px;
+      z-index: 2;
+    }
+    .mensagem.visivel { display: flex; animation: surgir .25s ease-out; }
+    .mensagem h2 { font-size: clamp(1.8rem, 8vw, 2.6rem); }
+    .mensagem p { color: var(--texto-suave); }
+    .mensagem .botoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+
+    /* ===== Botões direcionais (só em telas pequenas / toque) ===== */
+    .direcionais {
+      display: none;
+      margin: 20px auto 0;
+      width: 190px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .direcionais button {
+      padding: 16px 0;
+      font-size: 1.3rem;
+      background: var(--grade);
+      color: var(--texto);
+      touch-action: manipulation;
+    }
+    .direcionais .cima    { grid-column: 2; }
+    .direcionais .esquerda { grid-column: 1; grid-row: 2; }
+    .direcionais .baixo   { grid-column: 2; grid-row: 2; }
+    .direcionais .direita { grid-column: 3; grid-row: 2; }
+
+    @media (max-width: 640px), (pointer: coarse) {
+      .direcionais { display: grid; }
+    }
+
+    /* ===== Rodapé com instruções ===== */
+    .instrucoes { margin-top: 22px; color: var(--texto-suave); font-size: .92rem; line-height: 1.6; }
+    .instrucoes b { color: var(--texto); }
+    kbd {
+      background: var(--grade);
+      border-radius: 5px;
+      padding: 1px 7px;
+      font-family: inherit;
+      font-size: .85em;
+      color: var(--texto);
+    }
+    footer { margin-top: 18px; font-size: .85rem; color: var(--texto-suave); }
+    footer a { color: #7dd3fc; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>20<span>48</span></h1>
+      <div class="placares">
+        <div class="placar"><small>Pontos</small><strong id="pontos">0</strong></div>
+        <div class="placar"><small>Recorde</small><strong id="recorde">0</strong></div>
+      </div>
+    </header>
+
+    <p class="subtitulo">Junte os números iguais e chegue ao bloco <b>2048</b>!</p>
+
+    <div class="acoes">
+      <button id="btn-novo" type="button">Novo jogo</button>
+      <button id="btn-desfazer" type="button" class="secundario" disabled>↩ Desfazer</button>
+      <button id="btn-som" type="button" class="secundario" aria-pressed="true">🔊 Som: ligado</button>
+    </div>
+
+    <div class="tabuleiro-wrap">
+      <div class="tabuleiro" id="tabuleiro" role="grid" aria-label="Grade do jogo 2048"></div>
+
+      <!-- Mensagem de vitória ou de fim de jogo -->
+      <div class="mensagem" id="mensagem" role="alertdialog" aria-labelledby="mensagem-titulo">
+        <h2 id="mensagem-titulo"></h2>
+        <p id="mensagem-texto"></p>
+        <div class="botoes">
+          <button id="btn-continuar" type="button" hidden>Continuar jogando</button>
+          <button id="btn-de-novo" type="button">Jogar de novo</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Botões direcionais para celular -->
+    <div class="direcionais" aria-label="Botões de direção">
+      <button type="button" class="cima" data-direcao="cima" aria-label="Mover para cima">▲</button>
+      <button type="button" class="esquerda" data-direcao="esquerda" aria-label="Mover para a esquerda">◀</button>
+      <button type="button" class="baixo" data-direcao="baixo" aria-label="Mover para baixo">▼</button>
+      <button type="button" class="direita" data-direcao="direita" aria-label="Mover para a direita">▶</button>
+    </div>
+
+    <p class="instrucoes">
+      <b>Como jogar:</b> use as <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd>,
+      as teclas <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> ou deslize o dedo na grade.
+      Quando dois blocos iguais se encontram, eles se juntam em um só com o dobro do valor.
+    </p>
+
+    <footer>
+      Feito por <a href="https://mattheusbayer.github.io/links/" target="_blank" rel="noopener">Matheus Bayer</a>
+      · professor de robótica, IA e programação
+    </footer>
+  </main>
+
+  <script>
+    "use strict";
+
+    /* ============================================================
+       Jogo 2048 — código original, escrito do zero em JavaScript
+       puro. A grade é uma matriz 4x4 de números (0 = casa vazia).
+       ============================================================ */
+
+    var TAMANHO = 4;
+
+    // Estado atual da partida
+    var grade = [];          // matriz 4x4 com os valores dos blocos
+    var pontos = 0;          // pontuação da partida
+    var recorde = Number(localStorage.getItem("jogo2048-recorde")) || 0;
+    var venceu = false;      // já chegou ao 2048 nesta partida?
+    var continuarAposVitoria = false; // escolheu seguir jogando depois de vencer?
+    var fimDeJogo = false;
+    var jogadaAnterior = null; // foto do estado antes da última jogada (desfazer)
+    var somLigado = localStorage.getItem("jogo2048-som") !== "desligado";
+
+    // Elementos da página
+    var elTabuleiro = document.getElementById("tabuleiro");
+    var elPontos = document.getElementById("pontos");
+    var elRecorde = document.getElementById("recorde");
+    var elMensagem = document.getElementById("mensagem");
+    var elMensagemTitulo = document.getElementById("mensagem-titulo");
+    var elMensagemTexto = document.getElementById("mensagem-texto");
+    var btnDesfazer = document.getElementById("btn-desfazer");
+    var btnContinuar = document.getElementById("btn-continuar");
+    var btnSom = document.getElementById("btn-som");
+
+    /* ---------- Função central: juntar uma linha ---------- */
+    // Recebe uma linha de 4 números e devolve a linha já "empurrada"
+    // para a esquerda, com os iguais fundidos. Exemplo:
+    // [2, 2, 2, 2] vira [4, 4, 0, 0] e rende 8 pontos.
+    function fundirLinha(linha) {
+      // Primeiro tira os zeros, sobrando só os blocos
+      var blocos = linha.filter(function (valor) { return valor !== 0; });
+      var resultado = [];
+      var ganhos = 0;
+      var indicesFundidos = []; // posições do resultado que nasceram de fusão
+
+      for (var i = 0; i < blocos.length; i++) {
+        if (i + 1 < blocos.length && blocos[i] === blocos[i + 1]) {
+          // Dois iguais lado a lado: viram um só com o dobro
+          var novoValor = blocos[i] * 2;
+          resultado.push(novoValor);
+          ganhos += novoValor;
+          indicesFundidos.push(resultado.length - 1);
+          i++; // pula o bloco que foi absorvido
+        } else {
+          resultado.push(blocos[i]);
+        }
+      }
+      // Completa com zeros até ter 4 casas
+      while (resultado.length < TAMANHO) resultado.push(0);
+
+      return { linha: resultado, ganhos: ganhos, fundidos: indicesFundidos };
+    }
+
+    /* ---------- Coordenadas de cada direção ---------- */
+    // Para mover em qualquer direção, lemos a grade em "linhas" na
+    // ordem certa e sempre fundimos para o começo da linha.
+    // Cada linha é uma lista de posições [linha, coluna].
+    function linhasDaDirecao(direcao) {
+      var linhas = [];
+      for (var i = 0; i < TAMANHO; i++) {
+        var posicoes = [];
+        for (var j = 0; j < TAMANHO; j++) {
+          if (direcao === "esquerda") posicoes.push([i, j]);
+          else if (direcao === "direita") posicoes.push([i, TAMANHO - 1 - j]);
+          else if (direcao === "cima") posicoes.push([j, i]);
+          else if (direcao === "baixo") posicoes.push([TAMANHO - 1 - j, i]);
+        }
+        linhas.push(posicoes);
+      }
+      return linhas;
+    }
+
+    /* ---------- Som simples com WebAudio (sem arquivos) ---------- */
+    var contextoAudio = null;
+    function tocarTom(frequencia, duracao) {
+      if (!somLigado) return;
+      try {
+        if (!contextoAudio) {
+          var AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          contextoAudio = new AudioCtx();
+        }
+        if (contextoAudio.state === "suspended") contextoAudio.resume();
+        var oscilador = contextoAudio.createOscillator();
+        var volume = contextoAudio.createGain();
+        oscilador.type = "sine";
+        oscilador.frequency.value = frequencia;
+        volume.gain.setValueAtTime(0.12, contextoAudio.currentTime);
+        volume.gain.exponentialRampToValueAtTime(0.001, contextoAudio.currentTime + duracao);
+        oscilador.connect(volume).connect(contextoAudio.destination);
+        oscilador.start();
+        oscilador.stop(contextoAudio.currentTime + duracao);
+      } catch (erro) {
+        // Se o navegador bloquear o som, o jogo continua normalmente
+      }
+    }
+    function somMover() { tocarTom(220, 0.08); }
+    function somFundir() { tocarTom(440, 0.12); setTimeout(function () { tocarTom(660, 0.12); }, 70); }
+    function somVitoria() { [523, 659, 784, 1047].forEach(function (f, i) {
+      setTimeout(function () { tocarTom(f, 0.18); }, i * 120); }); }
+    function somFim() { [392, 330, 262].forEach(function (f, i) {
+      setTimeout(function () { tocarTom(f, 0.2); }, i * 150); }); }
+
+    /* ---------- Desenhar a grade na tela ---------- */
+    // posicaoNova: [linha, coluna] do bloco que acabou de surgir
+    // posicoesFundidas: lista de "linha,coluna" que nasceram de fusão
+    function desenhar(posicaoNova, posicoesFundidas) {
+      elTabuleiro.innerHTML = "";
+      for (var l = 0; l < TAMANHO; l++) {
+        for (var c = 0; c < TAMANHO; c++) {
+          var valor = grade[l][c];
+          var celula = document.createElement("div");
+          celula.className = "celula";
+          if (valor !== 0) {
+            celula.textContent = valor;
+            celula.classList.add(valor <= 2048 ? "v" + valor : "v-maior");
+            var digitos = String(valor).length;
+            if (digitos >= 3) celula.classList.add("digitos-" + Math.min(digitos, 5));
+            if (posicaoNova && posicaoNova[0] === l && posicaoNova[1] === c) {
+              celula.classList.add("novo");
+            }
+            if (posicoesFundidas && posicoesFundidas.indexOf(l + "," + c) !== -1) {
+              celula.classList.add("fundido");
+            }
+          }
+          elTabuleiro.appendChild(celula);
+        }
+      }
+      elPontos.textContent = pontos;
+      elRecorde.textContent = recorde;
+      btnDesfazer.disabled = !jogadaAnterior;
+    }
+
+    /* ---------- Sortear um bloco novo (2 ou 4) ---------- */
+    function blocoAleatorio() {
+      var vazias = [];
+      for (var l = 0; l < TAMANHO; l++) {
+        for (var c = 0; c < TAMANHO; c++) {
+          if (grade[l][c] === 0) vazias.push([l, c]);
+        }
+      }
+      if (vazias.length === 0) return null;
+      var posicao = vazias[Math.floor(Math.random() * vazias.length)];
+      // 90% de chance de vir 2, 10% de vir 4
+      grade[posicao[0]][posicao[1]] = Math.random() < 0.9 ? 2 : 4;
+      return posicao;
+    }
+
+    /* ---------- Verificar se ainda existe jogada ---------- */
+    function existeJogada() {
+      for (var l = 0; l < TAMANHO; l++) {
+        for (var c = 0; c < TAMANHO; c++) {
+          if (grade[l][c] === 0) return true;
+          if (c + 1 < TAMANHO && grade[l][c] === grade[l][c + 1]) return true;
+          if (l + 1 < TAMANHO && grade[l][c] === grade[l + 1][c]) return true;
+        }
+      }
+      return false;
+    }
+
+    function maiorBloco() {
+      var maior = 0;
+      grade.forEach(function (linha) {
+        linha.forEach(function (valor) { if (valor > maior) maior = valor; });
+      });
+      return maior;
+    }
+
+    /* ---------- Mostrar / esconder a mensagem final ---------- */
+    function mostrarMensagem(titulo, texto, podeContinuar) {
+      elMensagemTitulo.textContent = titulo;
+      elMensagemTexto.textContent = texto;
+      btnContinuar.hidden = !podeContinuar;
+      elMensagem.classList.add("visivel");
+    }
+    function esconderMensagem() {
+      elMensagem.classList.remove("visivel");
+    }
+
+    /* ---------- Fazer uma jogada ---------- */
+    function mover(direcao) {
+      if (fimDeJogo) return;
+      if (elMensagem.classList.contains("visivel")) return; // aguardando decisão
+
+      // Guarda uma cópia do estado para poder desfazer (1 passo)
+      var copia = {
+        grade: grade.map(function (linha) { return linha.slice(); }),
+        pontos: pontos,
+        venceu: venceu,
+        continuarAposVitoria: continuarAposVitoria
+      };
+
+      var mudou = false;
+      var ganhosTotais = 0;
+      var posicoesFundidas = [];
+
+      linhasDaDirecao(direcao).forEach(function (posicoes) {
+        var valores = posicoes.map(function (p) { return grade[p[0]][p[1]]; });
+        var resultado = fundirLinha(valores);
+        ganhosTotais += resultado.ganhos;
+        resultado.fundidos.forEach(function (indice) {
+          var p = posicoes[indice];
+          posicoesFundidas.push(p[0] + "," + p[1]);
+        });
+        posicoes.forEach(function (p, indice) {
+          if (grade[p[0]][p[1]] !== resultado.linha[indice]) mudou = true;
+          grade[p[0]][p[1]] = resultado.linha[indice];
+        });
+      });
+
+      if (!mudou) return; // nada se mexeu: não é uma jogada válida
+
+      jogadaAnterior = copia;
+      pontos += ganhosTotais;
+      if (pontos > recorde) {
+        recorde = pontos;
+        localStorage.setItem("jogo2048-recorde", String(recorde));
+      }
+
+      var posicaoNova = blocoAleatorio();
+      desenhar(posicaoNova, posicoesFundidas);
+
+      if (posicoesFundidas.length > 0) somFundir(); else somMover();
+
+      // Chegou ao 2048 pela primeira vez?
+      if (!venceu && maiorBloco() >= 2048) {
+        venceu = true;
+        somVitoria();
+        mostrarMensagem(
+          "🎉 Você venceu!",
+          "Parabéns, você criou o bloco 2048 com " + pontos + " pontos! Quer continuar para tentar blocos ainda maiores?",
+          true
+        );
+        return;
+      }
+
+      // Sem casas vazias e sem pares iguais: fim de jogo
+      if (!existeJogada()) {
+        fimDeJogo = true;
+        desenhar(null, null); // atualiza o botão Desfazer
+        somFim();
+        mostrarMensagem(
+          "Fim de jogo!",
+          "Não há mais movimentos possíveis. Você fez " + pontos + " pontos" +
+            (pontos >= recorde && pontos > 0 ? " — novo recorde! 🏆" : ".") +
+            " Maior bloco: " + maiorBloco() + ".",
+          false
+        );
+      }
+    }
+
+    /* ---------- Desfazer a última jogada (1 passo) ---------- */
+    function desfazer() {
+      if (!jogadaAnterior) return;
+      grade = jogadaAnterior.grade;
+      pontos = jogadaAnterior.pontos;
+      venceu = jogadaAnterior.venceu;
+      continuarAposVitoria = jogadaAnterior.continuarAposVitoria;
+      jogadaAnterior = null;
+      fimDeJogo = false;
+      esconderMensagem();
+      desenhar(null, null);
+      somMover();
+    }
+
+    /* ---------- Começar uma partida nova ---------- */
+    function novoJogo() {
+      grade = [];
+      for (var l = 0; l < TAMANHO; l++) grade.push([0, 0, 0, 0]);
+      pontos = 0;
+      venceu = false;
+      continuarAposVitoria = false;
+      fimDeJogo = false;
+      jogadaAnterior = null;
+      esconderMensagem();
+      blocoAleatorio();
+      var segunda = blocoAleatorio();
+      desenhar(segunda, null);
+    }
+
+    /* ---------- Controles: teclado ---------- */
+    var TECLAS = {
+      ArrowLeft: "esquerda", ArrowRight: "direita",
+      ArrowUp: "cima", ArrowDown: "baixo",
+      a: "esquerda", d: "direita", w: "cima", s: "baixo",
+      A: "esquerda", D: "direita", W: "cima", S: "baixo"
+    };
+
+    document.addEventListener("keydown", function (evento) {
+      var direcao = TECLAS[evento.key];
+      if (direcao) {
+        evento.preventDefault(); // impede a página de rolar com as setas
+        mover(direcao);
+      }
+    });
+
+    /* ---------- Controles: deslizar o dedo (swipe) ---------- */
+    var toqueInicioX = 0;
+    var toqueInicioY = 0;
+
+    elTabuleiro.addEventListener("touchstart", function (evento) {
+      var toque = evento.changedTouches[0];
+      toqueInicioX = toque.clientX;
+      toqueInicioY = toque.clientY;
+    }, { passive: true });
+
+    elTabuleiro.addEventListener("touchmove", function (evento) {
+      evento.preventDefault(); // impede a rolagem da página ao jogar
+    }, { passive: false });
+
+    elTabuleiro.addEventListener("touchend", function (evento) {
+      var toque = evento.changedTouches[0];
+      var dx = toque.clientX - toqueInicioX;
+      var dy = toque.clientY - toqueInicioY;
+      var minimo = 24; // distância mínima para contar como deslize
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < minimo) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        mover(dx > 0 ? "direita" : "esquerda");
+      } else {
+        mover(dy > 0 ? "baixo" : "cima");
+      }
+    }, { passive: true });
+
+    /* ---------- Controles: botões direcionais na tela ---------- */
+    document.querySelectorAll(".direcionais button").forEach(function (botao) {
+      botao.addEventListener("click", function () {
+        mover(botao.getAttribute("data-direcao"));
+      });
+    });
+
+    /* ---------- Botões de ação ---------- */
+    document.getElementById("btn-novo").addEventListener("click", novoJogo);
+    document.getElementById("btn-de-novo").addEventListener("click", novoJogo);
+    btnDesfazer.addEventListener("click", desfazer);
+
+    btnContinuar.addEventListener("click", function () {
+      continuarAposVitoria = true;
+      esconderMensagem();
+      // Se, mesmo vencendo, não houver mais jogadas, encerra a partida
+      if (!existeJogada()) {
+        fimDeJogo = true;
+        desenhar(null, null);
+        mostrarMensagem(
+          "Fim de jogo!",
+          "Você venceu e ainda fez " + pontos + " pontos. Maior bloco: " + maiorBloco() + ".",
+          false
+        );
+      }
+    });
+
+    function atualizarBotaoSom() {
+      btnSom.textContent = somLigado ? "🔊 Som: ligado" : "🔇 Som: desligado";
+      btnSom.setAttribute("aria-pressed", String(somLigado));
+    }
+    btnSom.addEventListener("click", function () {
+      somLigado = !somLigado;
+      localStorage.setItem("jogo2048-som", somLigado ? "ligado" : "desligado");
+      atualizarBotaoSom();
+      if (somLigado) somMover();
+    });
+
+    /* ---------- Início ---------- */
+    atualizarBotaoSom();
+    novoJogo();
+  </script>
+</body>
+</html>
